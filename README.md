@@ -1,135 +1,109 @@
-# Ceki Real Browser Fetch — Apify Actor
+# Ceki Real Browser Fetch
 
-Fetch pages that block ordinary scrapers. Every request runs through a **real
-Chrome browser with an already-warmed profile**, rented from the Ceki
-marketplace — genuine fingerprint, real cookies, real browsing history.
+**Scrape the un-scrapable.** Get past Cloudflare, DataDome and the rest — with
+real browsers, not headless ghosts.
 
-## Why this is different
+Every request runs in a genuine Chrome browser belonging to a real person, on a
+residential connection, with a profile that has an actual browsing history
+behind it. Not a datacenter IP. Not a fresh fingerprint. A browser that looks
+exactly like the one your customers are using.
 
-Most anti-bot actors spin up a fresh headless browser on a datacenter IP for
-every request. Sites score a fresh profile as a bot regardless of how good the
-stealth patches are, because there is no history behind it.
+## Why it works
 
-Ceki sessions persist. The first request rents a browser; every request after
-that **resumes the same session**, so the site sees a profile that has been used
-before, with cookies and history intact. That is what gets through behavioural
-challenges that a cold profile cannot.
+Anti-bot systems do not check whether your browser is "stealthy". They check
+whether it looks *lived in*: a real fingerprint, real cookies, a residential IP,
+history the site has seen before.
 
-## How it works
-
-This Actor is a thin HTTP client. It posts URLs to the Ceki fetch service and
-writes the answers to the dataset — no browser automation, no CDP, no session
-management in here.
+Ceki rents browsers from real people through a marketplace. That is the whole
+trick — you are not pretending to be a human, you are borrowing one's browser.
 
 ```
-Apify Actor (this repo)
-  │  POST /v1/fetch
-  ▼
-Ceki fetch service — owns a pool of warmed sessions
-  │
-  ▼
-rented Chrome
+Your request → Ceki fetch service → rented Chrome → residential proxy → page
 ```
 
-The split is deliberate. This repository is public, so it contains only the
-client. Session handling, challenge solving, and the warmed profiles stay behind
-the endpoint.
+## What you get
 
-## Input
+| | |
+|---|---|
+| **HTML** | The full rendered page, after JavaScript, exactly as a user sees it |
+| **Screenshots** | Real PNG captures — viewport or full-page |
+| **Cookies** | The session the browser picked up along the way |
 
-| Field | Type | Description |
-|---|---|---|
-| `urls` | string[] | **Required.** Pages to fetch. One dataset item and one charge each. |
-| `browserId` | integer | Pin every URL to one pool slot. Omit to let the service pick any free worker. |
-| `waitUntil` | `load` \| `networkidle` \| `selector` | How long to wait after navigation. Default `load`. |
-| `waitSelector` | string | CSS selector to await. Only with `waitUntil: selector`. |
-| `networkIdleMs` | integer | Quiet window for `networkidle`. Default `500`. |
-| `timeoutSecs` | integer | Per-URL budget. Default `60`. A timeout fails that URL, not the run. |
-| `returnFields` | array | Any of `html`, `cookies`, `screenshot`. Default `["html"]`. |
-| `fullPageScreenshot` | boolean | Capture the whole scrollable page. Default `false`. |
-| `solveChallenge` | boolean | Click through a Cloudflare interstitial. Default `true`. |
-| `concurrency` | integer | URLs in flight at once. Default `4`, max `16`. |
-
-## Output
-
-One dataset item per URL:
+One URL, one dataset item. Clean JSON, straight into your pipeline.
 
 ```jsonc
 {
   "url": "https://example.com",
   "ok": true,
   "status": 200,
-  "finalUrl": "https://example.com/",
   "title": "Example Domain",
   "html": "<!DOCTYPE html>...",
-  "cookies": [{ "name": "session", "value": "...", "domain": ".example.com" }],
   "screenshot": "<base64 PNG>",
-  "challengeSolved": false,
-  "timing": { "queueMs": 3, "navigateMs": 840, "waitMs": 500, "extractMs": 210, "totalMs": 1553 },
-  "worker": { "id": 0, "browserId": 58164, "reacquired": false }
+  "timing": { "navigateMs": 840, "totalMs": 1553 }
 }
 ```
 
-A failed URL reports `ok: false` and an `error` string. **Failures are not
-charged.**
+## What it costs
 
-## Pricing
+Pennies. Seriously.
 
-Pay per event:
-
-- `page-fetched` — $1.00 per 1,000 pages, charged once per **successfully**
-  retrieved page
-- `screenshot` — $2.00 per 1,000 screenshots, charged only when the screenshot
-  is actually delivered
-- `apify-actor-start` — charged once per run
-
-Platform usage (compute, storage) is billed by Apify on top, as usual.
-
-## Setup
-
-Two secret environment variables on the Actor:
-
-| Variable | Meaning |
+| Event | Price |
 |---|---|
-| `CEKI_FETCH_URL` | Base URL of the fetch service, e.g. `https://fetch.ceki.me`. |
-| `CEKI_FETCH_KEY` | Service key issued for this Actor. |
+| Page fetched | **$1.00 per 1,000 pages** |
+| Screenshot | **$2.00 per 1,000 screenshots** |
+| Actor start | $0.05 per 1,000 runs |
 
-Optional: `CEKI_FETCH_TIMEOUT_SECS` — client-side ceiling for one service call,
-default `300`.
+That is a tenth of a cent for a fully rendered page behind Cloudflare — with a
+real fingerprint and a residential IP, not a datacenter one.
 
-The Actor never holds a Ceki agent token. That token can rent browsers and spend
-money; it lives only on the service.
+Failed fetches are **not charged**. Neither are screenshots that never arrived.
+You pay for what you actually receive.
 
-## Running locally
+Apify bills its compute and storage on top, as with any actor.
+
+## Who it is for
+
+- **Price and catalogue monitoring** on sites that block ordinary scrapers.
+- **SEO and brand monitoring** where you need the page a human would see.
+- **Screenshot pipelines** — visual regression, ad verification, compliance
+  archives.
+- **Research** on sites that simply refuse to serve a headless browser.
+
+## Input
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `urls` | string[] | — | **Required.** Pages to fetch. |
+| `returnFields` | array | `["html"]` | Any of `html`, `cookies`, `screenshot`. |
+| `fullPageScreenshot` | boolean | `false` | Whole scrollable page instead of the viewport. |
+| `solveChallenge` | boolean | `true` | Click through a Cloudflare interstitial. |
+| `waitUntil` | `load` \| `networkidle` \| `selector` | `load` | How long to wait after navigation. |
+| `waitSelector` | string | — | CSS selector to await. |
+| `networkIdleMs` | integer | `500` | Quiet window for `networkidle`. |
+| `timeoutSecs` | integer | `60` | Per-URL budget. A timeout fails that URL, not the run. |
+| `concurrency` | integer | `4` (max `16`) | URLs in flight at once. |
+| `browserId` | integer | — | Pin every URL to one browser. Useful for keeping one identity across calls. |
+
+## Quick start
 
 ```bash
-npm install
-npm run build
-CEKI_FETCH_URL=http://127.0.0.1:8080 CEKI_FETCH_KEY=sk_live_abc \
-  npx apify run --purge
+npm install && npm run build
+CEKI_FETCH_URL=<service-url> CEKI_FETCH_KEY=<your-key> npx apify run --purge
 ```
 
-## Session model
+Input comes from `storage/key_value_stores/default/INPUT.json`.
 
-```
-request 1:  worker acquires a session  → navigate → extract → session stays open
-request 2:  same worker, same session  → navigate → extract
-...
-```
+## Good to know
 
-The session is held by the service, not by this Actor. An Actor run is
-short-lived by design; the pool is not.
-
-## Known limitations
-
-- **Throughput is bounded by the service's worker count**, which is bounded by
-  the number of browser slots. Requests above that wait in a queue rather than
-  failing.
-- **`cookies` and `screenshot` are best-effort.** Some providers restrict the
-  CDP domains they forward. `html` is always returned.
-- **A pinned `browserId` serialises.** Every request for that slot goes through
-  one worker, one at a time. That is the point of pinning, but it is not a way
-  to get parallelism.
+- **Throughput is limited by the number of browsers in the pool.** Requests
+  above that wait in a queue rather than failing — a big run is slower, not
+  broken.
+- **`html` always comes back on success.** `cookies` and `screenshot` are
+  best-effort: some browser providers restrict what they forward.
+- **Screenshots are large.** A full-page PNG is base64 and can run to hundreds
+  of kilobytes per URL. Ask for `html` alone when you do not need the image.
+- **Pinning a `browserId` serialises.** All requests for that browser go one at
+  a time. That is the point of pinning — it is not a way to get parallelism.
 
 ## License
 
